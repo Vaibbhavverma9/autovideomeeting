@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  zoom-automation:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://postgres:password@postgres:5432/zoom_automation
+      - PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - /dev/shm:/dev/shm  # Shared memory for Chromium
+    networks:
+      - zoom-network
+    restart: unless-stopped
+    security_opt:
+      - seccomp:unconfined  # Required for Chromium
+    cap_add:
+      - SYS_ADMIN  # Required for Chromium sandbox
+
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=zoom_automation
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - zoom-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+
+networks:
+  zoom-network:
+    driver: bridge
